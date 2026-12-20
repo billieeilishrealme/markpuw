@@ -1,0 +1,11 @@
+{
+  "music": [
+    {"id":"sample-roar","title":"T-Rex Roar (sample)","artist":"MDN","src":"https://interactive-examples.mdn.mozilla.net/media/cc0-audio/t-rex-roar.mp3"}
+  ],
+  "video": [
+    {"id":"sample-flower","title":"Flower (sample)","src":"https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"}
+  ],
+  "movie": [
+    {"id":"sample-flower-webm","title":"Flower, WebM (sample)","src":"https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm"}
+  ]
+}
