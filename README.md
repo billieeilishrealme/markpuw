@@ -16,8 +16,15 @@ A private, slash-command media and tools site. Static frontend (`public/`, no bu
 
 Use sharing links to **single files** from the account you signed in with. Folder links cannot be played. If a refresh token goes unused for 90 days, rerun step 4.
 
+## Cloudinary setup (alternative to OneDrive)
+1. Upload your audio/video in the Cloudinary console (Media Library). Set the upload **Access mode / delivery type to "Authenticated"** (e.g. via an upload preset) so files are not public. Audio and video are both Cloudinary's "video" resource type.
+2. In Vercel set `CLOUDINARY_CLOUD_NAME` and `CLOUDINARY_API_SECRET` (and `CLOUDINARY_SIG_ALGO=sha256` only if your account uses SHA-256 signatures), then redeploy.
+3. In `library.json` use `"src":"cloudinary:folder/file.mp4"` (public ID + extension). To list what you uploaded: `node scripts/cloudinary-list.mjs [folder]` (needs `CLOUDINARY_API_KEY` locally) and paste the output.
+
+The cloud name, public IDs and API secret stay on the server. `/api/stream` signs the URL on demand and redirects, so playback goes browser to Cloudinary with Range seeking. Note the signed URL is visible in the browser's network tab while it plays, and Cloudinary's free plan caps video size (check your plan). If you set `CLOUDINARY_DELIVERY=upload`, files are public to anyone who learns the URL.
+
 ## Adding media
-Edit `library.json` only (`music`, `video`, `movie`): `{"id":"unique","title":"…","artist":"…","cover":"https://…","duration":215,"src":"direct URL or OneDrive link"}`. Only `id`, `title`, `src` are required. Source URLs stay on the server; the browser gets only the id.
+Edit `library.json` only (`music`, `video`, `movie`): `{"id":"unique","title":"…","artist":"…","cover":"https://…","duration":215,"src":"direct URL or OneDrive link"}`. `src` can be a direct URL, a OneDrive link or `cloudinary:public_id.ext`. Only `id`, `title`, `src` are required. Source URLs stay on the server; the browser gets only the id.
 
 ## Commands
 `/music /video /movie [search]`, `/play [name]`, `/pause /stop /next /previous /shuffle /repeat /volume n`, `/playlist [new|add|play] name`, `/tools`, `/help`. Tab completes, arrows choose. Playlists and video resume positions are stored in this browser's localStorage.
@@ -33,7 +40,7 @@ Video keys: space/k, ←/→ 5s, j/l 10s, ↑/↓ volume, f fullscreen, m mute, 
 - Personal OneDrive does not support app-only (client-credentials) access, hence the delegated refresh token.
 
 ## Privacy, honestly
-- Microsoft sees your IP, browser and which file is fetched (it is their file host). Vercel sees every API call. Your network, and any managed-device or organisation tooling, can still see the domains and traffic volume. Nothing here hides or evades monitoring.
+- Microsoft sees your IP, browser and which file is fetched (it is their file host). Vercel sees every API call. Your network, and any managed-device or organisation tooling, can still see the domains and traffic volume. Nothing here hides or evades monitoring, and Cloudinary does not change that: your network still sees traffic to `res.cloudinary.com`.
 - The page loads no third-party scripts, fonts or analytics. Cover images are fetched from whatever host you list.
 - Anyone who can open the player can see the redirect target in their network tab. The password gate is what keeps strangers out; there is no rate limiting on it, so choose a long passphrase (Vercel Firewall can add limits). Preview deployments may additionally sit behind Vercel's Deployment Protection.
 
