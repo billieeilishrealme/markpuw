@@ -4,6 +4,8 @@ const KINDS=['music','video','movie'];
 const fail=(code,msg)=>Object.assign(new Error(msg),{code});
 const OD=/(^|\.)(1drv\.ms|onedrive\.live\.com|onedrive\.com|sharepoint\.com)$/i;
 const isOD=u=>{try{return OD.test(new URL(u).hostname)}catch{return false}};
+const isCld=u=>/^cloudinary:/i.test(String(u));
+const label=u=>isOD(u)?'OneDrive':isCld(u)?'Cloudinary':new URL(u).hostname;
 const find=id=>KINDS.flatMap(k=>lib[k]||[]).find(i=>i.id===id);
 const h=s=>crypto.createHash('sha256').update(String(s)).digest('hex');
 const same=(a,b)=>crypto.timingSafeEqual(Buffer.from(h(a)),Buffer.from(h(b)));
@@ -32,4 +34,21 @@ async function downloadUrl(src){
   if(!url)throw fail(422,'This link is not a single file (folder or unsupported item), so it has no download URL.');
   cache.set(src,{url,exp:Date.now()+10*60e3});return url;
 }
-module.exports={lib,KINDS,find,isOD,authed,sig,same,enc,downloadUrl};
+
+// Cloudinary: library.json holds "cloudinary:folder/name.mp4" (public_id + format). The browser never sees that.
+// Audio and video are both the "video" resource type in Cloudinary. By default files are delivery type
+// "authenticated", so a URL only works with a signature made here from CLOUDINARY_API_SECRET.
+const seg=p=>p.split('/').map(encodeURIComponent).join('/');
+function cloudinaryUrl(src){
+  const{CLOUDINARY_CLOUD_NAME:cloud,CLOUDINARY_API_SECRET:secret,CLOUDINARY_DELIVERY:type='authenticated',CLOUDINARY_SIG_ALGO:algo='sha1'}=process.env;
+  if(!cloud)throw fail(501,'Cloudinary is not configured: set CLOUDINARY_CLOUD_NAME (and CLOUDINARY_API_SECRET) in Vercel, see README.');
+  const ref=String(src).replace(/^cloudinary:/i,'').replace(/^\/+/,'');
+  if(!ref||ref.includes('..'))throw fail(422,'Invalid Cloudinary reference. Use cloudinary:folder/file.mp4');
+  const base=`https://res.cloudinary.com/${encodeURIComponent(cloud)}/video/${type}`;
+  if(type==='upload')return `${base}/${seg(ref)}`;
+  if(!secret)throw fail(501,'Cloudinary signing needs CLOUDINARY_API_SECRET.');
+  const path=seg(ref);
+  const s=crypto.createHash(algo==='sha256'?'sha256':'sha1').update(path+secret).digest('base64').replace(/\+/g,'-').replace(/\//g,'_').slice(0,8);
+  return `${base}/s--${s}--/${path}`;
+}
+module.exports={lib,KINDS,find,isOD,isCld,label,cloudinaryUrl,authed,sig,same,enc,downloadUrl};
