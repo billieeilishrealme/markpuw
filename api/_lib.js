@@ -5,8 +5,9 @@ const fail=(code,msg)=>Object.assign(new Error(msg),{code});
 const OD=/(^|\.)(1drv\.ms|onedrive\.live\.com|onedrive\.com|sharepoint\.com)$/i;
 const isOD=u=>{try{return OD.test(new URL(u).hostname)}catch{return false}};
 const isCld=u=>/^cloudinary:/i.test(String(u));
-const label=u=>isOD(u)?'OneDrive':isCld(u)?'Cloudinary':new URL(u).hostname;
-const find=id=>KINDS.flatMap(k=>lib[k]||[]).find(i=>i.id===id);
+const label=u=>isOD(u)?'OneDrive':isCld(u)?'Cloudinary':new URL(u).hostname.replace(/^www\./,'');
+// Ids starting "cld:" are files uploaded through /upload: "cld:<public_id>.<ext>". They are not in library.json.
+const find=id=>KINDS.flatMap(k=>lib[k]||[]).find(i=>i.id===id)||(/^cld:[^.].*\.\w+$/.test(String(id))?{id,src:'cloudinary:'+String(id).slice(4)}:null);
 const h=s=>crypto.createHash('sha256').update(String(s)).digest('hex');
 const same=(a,b)=>crypto.timingSafeEqual(Buffer.from(h(a)),Buffer.from(h(b)));
 const sig=()=>crypto.createHmac('sha256',process.env.APP_PASSWORD||'').update('session-v1').digest('hex');
@@ -39,8 +40,9 @@ async function downloadUrl(src){
 // Audio and video are both the "video" resource type in Cloudinary. By default files are delivery type
 // "authenticated", so a URL only works with a signature made here from CLOUDINARY_API_SECRET.
 const seg=p=>p.split('/').map(encodeURIComponent).join('/');
-function cloudinaryUrl(src){
-  const{CLOUDINARY_CLOUD_NAME:cloud,CLOUDINARY_API_SECRET:secret,CLOUDINARY_DELIVERY:type='authenticated',CLOUDINARY_SIG_ALGO:algo='sha1'}=process.env;
+function cloudinaryUrl(src,algoOverride){
+  const{CLOUDINARY_CLOUD_NAME:cloud,CLOUDINARY_API_SECRET:secret,CLOUDINARY_DELIVERY:type='authenticated',CLOUDINARY_SIG_ALGO:envAlgo='sha1'}=process.env;
+  const algo=algoOverride||envAlgo;
   if(!cloud)throw fail(501,'Cloudinary is not configured: set CLOUDINARY_CLOUD_NAME (and CLOUDINARY_API_SECRET) in Vercel, see README.');
   const ref=String(src).replace(/^cloudinary:/i,'').replace(/^\/+/,'');
   if(!ref||ref.includes('..'))throw fail(422,'Invalid Cloudinary reference. Use cloudinary:folder/file.mp4');
@@ -48,7 +50,48 @@ function cloudinaryUrl(src){
   if(type==='upload')return `${base}/${seg(ref)}`;
   if(!secret)throw fail(501,'Cloudinary signing needs CLOUDINARY_API_SECRET.');
   const path=seg(ref);
-  const s=crypto.createHash(algo==='sha256'?'sha256':'sha1').update(path+secret).digest('base64').replace(/\+/g,'-').replace(/\//g,'_').slice(0,8);
+  const s=crypto.createHash(algo==='sha256'?'sha256':'sha1').update(path+String(secret).trim()).digest('base64').replace(/\+/g,'-').replace(/\//g,'_').slice(0,8);
   return `${base}/s--${s}--/${path}`;
 }
-module.exports={lib,KINDS,find,isOD,isCld,label,cloudinaryUrl,authed,sig,same,enc,downloadUrl};
+// Ask the host what it really answers for this URL (one byte), so errors are specific instead of guessed.
+async function probe(url){
+  try{
+    const r=await fetch(url,{headers:{Range:'bytes=0-0'},redirect:'follow',signal:AbortSignal.timeout(8000)});
+    try{await r.body?.cancel()}catch{}
+    return{status:r.status,ok:r.ok,type:r.headers.get('content-type')||'',cld:r.headers.get('x-cld-error')||''};
+  }catch(e){return{status:0,ok:false,type:'',cld:'',net:String(e.message||e)}}
+}
+const pcache=new Map();
+// Cloudinary: try the configured signature algorithm, then the other one, and keep whichever works.
+async function cloudinaryResolve(src){
+  const hit=pcache.get(src);if(hit&&hit.exp>Date.now())return hit.url;
+  const first=process.env.CLOUDINARY_SIG_ALGO==='sha256'?'sha256':'sha1';
+  const order=process.env.CLOUDINARY_DELIVERY==='upload'?[first]:[first,first==='sha1'?'sha256':'sha1'];
+  let last,firstUrl;
+  for(const a of order){
+    const url=cloudinaryUrl(src,a);firstUrl=firstUrl||url;
+    const p=await probe(url);
+    if(p.ok&&!/^(text|application\/json)/i.test(p.type)){pcache.set(src,{url,exp:Date.now()+10*60e3});return url}
+    last=p;if(p.status===0)break;
+  }
+  if(last.status===0)return firstUrl; // could not probe from here; let the browser try
+  const s=last.status,d=last.cld?` Cloudinary says: ${last.cld}`:'';
+  throw fail(502,s===404?`Cloudinary cannot find that file (404).${d} Check the public ID and extension in library.json, and that it was uploaded with access mode "Authenticated" (otherwise set CLOUDINARY_DELIVERY=upload).`
+    :s===401||s===403?`Cloudinary refused the request (${s}).${d} Check CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_SECRET (no extra spaces) and CLOUDINARY_SIG_ALGO.`
+    :last.ok?`Cloudinary returned a web page instead of media.${d}`:`Cloudinary error ${s}.${d}`);
+}
+// Files added with /upload live in Cloudinary (tagged), so the catalog survives redeploys. Needs CLOUDINARY_API_KEY.
+const TAG='command-app';let uc={v:null,exp:0};
+const cloudEnv=()=>{const{CLOUDINARY_CLOUD_NAME:cloud,CLOUDINARY_API_KEY:key,CLOUDINARY_API_SECRET:secret,CLOUDINARY_DELIVERY:type='authenticated'}=process.env;return{cloud,key,secret,type}};
+async function uploaded(fresh){
+  const{cloud,key,secret,type}=cloudEnv();if(!cloud||!key||!secret)return[];
+  if(!fresh&&uc.v&&uc.exp>Date.now())return uc.v;
+  const r=await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloud)}/resources/video/tags/${TAG}?max_results=500&context=true`,{headers:{Authorization:'Basic '+Buffer.from(key+':'+secret).toString('base64')},signal:AbortSignal.timeout(8000)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(`Could not list uploads from Cloudinary (${r.status}${j.error?.message?': '+j.error.message:''}). Check CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.`);
+  const out=(j.resources||[]).filter(x=>x.type===type).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).map(x=>{
+    const c=x.context?.custom||{},ref=x.public_id+'.'+x.format;
+    return{k:KINDS.includes(c.kind)?c.kind:'music',item:{id:'cld:'+ref,title:c.title||x.public_id.split('/').pop(),artist:c.artist,src:'cloudinary:'+ref,duration:x.duration}}});
+  uc={v:out,exp:Date.now()+30e3};return out;
+}
+module.exports={lib,TAG,cloudEnv,uploaded,probe,cloudinaryResolve,KINDS,find,isOD,isCld,label,cloudinaryUrl,authed,sig,same,enc,downloadUrl};
