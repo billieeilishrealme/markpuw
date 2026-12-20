@@ -23,11 +23,21 @@ Use sharing links to **single files** from the account you signed in with. Folde
 
 The cloud name, public IDs and API secret stay on the server. `/api/stream` signs the URL on demand and redirects, so playback goes browser to Cloudinary with Range seeking. Note the signed URL is visible in the browser's network tab while it plays, and Cloudinary's free plan caps video size (check your plan). If you set `CLOUDINARY_DELIVERY=upload`, files are public to anyone who learns the URL.
 
+## Uploading from the site (`/upload`)
+Type `/upload` (or `/upload movie`), pick a file, add a title/artist, press Upload. The file goes **straight from your browser to Cloudinary** (chunked for big files, with a progress bar), is stored as *Authenticated* (private) and tagged `command-app`. The library lists everything with that tag next to `library.json`, so uploads survive redeploys and show up on every device.
+
+Settings needed in Vercel (see `.env.example`), then redeploy:
+1. `APP_PASSWORD` is **required** for uploads. Without it the endpoint refuses, since anyone with the URL could otherwise fill your Cloudinary account.
+2. `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (Cloudinary Dashboard > Settings > API Keys). The key and secret are used only on the server: to sign each upload and to list the uploaded files.
+3. Nothing to configure in Cloudinary itself: no upload preset is needed because uploads are signed.
+
+Limits and formats: Cloudinary's free plan caps video file size (about 100 MB per file; check your plan). Use MP3/M4A for music and MP4 (H.264/AAC) for video so every browser can play it; the page warns before uploading a format your browser cannot play. Files are not deleted by the site: remove them in the Cloudinary Media Library.
+
 ## Adding media
 Edit `library.json` only (`music`, `video`, `movie`): `{"id":"unique","title":"…","artist":"…","cover":"https://…","duration":215,"src":"direct URL or OneDrive link"}`. `src` can be a direct URL, a OneDrive link or `cloudinary:public_id.ext`. Only `id`, `title`, `src` are required. Source URLs stay on the server; the browser gets only the id.
 
 ## Commands
-`/music /video /movie [search]`, `/play [name]`, `/pause /stop /next /previous /shuffle /repeat /volume n`, `/playlist [new|add|play] name`, `/tools`, `/help`. Tab completes, arrows choose. Playlists and video resume positions are stored in this browser's localStorage.
+`/music /video /movie [search]`, `/upload [music|video|movie]`, `/play [name]`, `/pause /stop /next /previous /shuffle /repeat /volume n`, `/playlist [new|add|play] name`, `/tools`, `/help`. Tab completes, arrows choose. Playlists and video resume positions are stored in this browser's localStorage.
 Video keys: space/k, ←/→ 5s, j/l 10s, ↑/↓ volume, f fullscreen, m mute, `<` `>` speed, Esc close.
 
 **Add a tool:** create `public/js/tools/yours.js` exporting `{name, aliases, description, run(args, ctx)}`, import it in `tools/index.js`. It is then `/yours`, with suggestions and `/help` entry. Input is never evaluated; only registered commands run.
