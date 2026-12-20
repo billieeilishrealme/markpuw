@@ -2,7 +2,7 @@
 
 A private, slash-command media and tools site. Static frontend (`public/`, no build step) plus small Vercel serverless functions (`api/`). No dependencies.
 
-## Deploy
+## Deployy
 1. Push this folder to GitHub, import the repo in Vercel (framework preset: Other). `vercel.json` already sets `public/` as the output directory.
 2. Add environment variables (Project Settings > Environment Variables, see `.env.example`): `APP_PASSWORD` (use a long passphrase; without it the site is open to anyone with the URL), and the three `MS_*` values below for OneDrive.
 3. Local run: `npm i -g vercel && vercel dev`.
