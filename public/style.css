@@ -77,3 +77,19 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border:0;border-radiu
 #uf{max-width:420px}#uf h2{font-size:28px}#uf input[type=file]{padding:10px}
 #uf button:disabled{opacity:.5}
 .prog{height:6px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--ac);transition:width .2s}
+
+#web{position:fixed;inset:0;z-index:50;background:#000;opacity:0;transform:scale(.97);transition:opacity .25s ease,transform .25s ease}
+#web.on{opacity:1;transform:none}
+#web iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;opacity:0;transition:opacity .3s ease}
+#web.loaded iframe{opacity:1}
+#wl{position:absolute;inset:0;display:grid;place-items:center;background:#000;opacity:1;transition:opacity .3s ease .05s;pointer-events:none}
+#web.loaded #wl{opacity:0}
+#wl i{width:30px;height:30px;border-radius:50%;border:2.5px solid rgba(255,255,255,.18);border-top-color:#fff;animation:wspin .8s linear infinite}
+@keyframes wspin{to{transform:rotate(360deg)}}
+#wx{position:absolute;top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(28,28,30,.62);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(255,255,255,.16);box-shadow:0 4px 16px rgba(0,0,0,.35);transition:transform .15s,background .15s}
+#wx:hover{background:rgba(58,58,60,.8)}#wx:active{transform:scale(.92)}
+#wh{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,12px);max-width:calc(100% - 32px);display:flex;gap:10px;align-items:center;padding:9px 16px;border-radius:99px;font-size:13px;color:var(--tx);background:rgba(28,28,30,.78);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:1px solid var(--ln);opacity:0;pointer-events:none;transition:opacity .3s,transform .3s}
+#web.hint #wh{opacity:1;transform:translate(-50%,0);pointer-events:auto;animation:whout .4s 9s forwards}
+#wh a{color:var(--ac);font-weight:600;white-space:nowrap;text-decoration:none}
+@keyframes whout{to{opacity:0;pointer-events:none}}
+@media(prefers-reduced-motion:reduce){#web,#wh{transition:none}}
