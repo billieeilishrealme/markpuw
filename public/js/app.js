@@ -131,6 +131,43 @@ function uploadView(pre){
     }catch(err){ms.textContent=err.message;btn.disabled=false;$('uff').disabled=false;toast(err.message)}}
 }
 
+// ---- /w: open a site full screen inside the app (a plain embedded frame; the site is loaded directly by your browser)
+let webEl=null;
+function parseSite(q){
+  q=q.trim();if(!q||/\s/.test(q))return null;
+  try{const u=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(q)?q:'https://'+q);
+    if(!['https:','http:'].includes(u.protocol)||!u.hostname.includes('.'))return null;
+    u.protocol='https:';return u}catch{return null}
+}
+function closeWeb(fromPop){
+  if(!webEl)return;const el=webEl;webEl=null;
+  document.removeEventListener('keydown',el._k);clearTimeout(el._t);
+  el.classList.remove('on');setTimeout(()=>el.remove(),260);
+  if(!fromPop&&history.state?.w)history.back();
+}
+function openWeb(q){
+  const u=parseSite(q);if(!u)return toast('Usage: /w example.com');
+  if(webEl){ // already open: swap the site in place instead of tearing down and re-animating
+    const el=webEl;clearTimeout(el._t);el.classList.remove('loaded','hint');el.setAttribute('aria-label',u.hostname);
+    el.querySelector('iframe').src=u.href;el.querySelector('a').href=u.href;
+    el._t=setTimeout(()=>el.classList.add('hint'),3500);
+    return;
+  }
+  const el=document.createElement('div');el.id='web';el.setAttribute('role','dialog');el.setAttribute('aria-label',u.hostname);
+  el.innerHTML='<div id="wl"><i></i></div><iframe title="" referrerpolicy="no-referrer" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture" allowfullscreen sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-modals"></iframe><button id="wx" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="wh"><span>Blank? Some sites don’t allow being embedded.</span><a target="_blank" rel="noopener noreferrer">Open in new tab</a></div>';
+  const fr=el.querySelector('iframe');
+  fr.onload=()=>el.classList.add('loaded');
+  fr.src=u.href;
+  el.querySelector('a').href=u.href;
+  el.querySelector('#wx').onclick=()=>closeWeb();
+  el._k=e=>{if(e.key==='Escape')closeWeb()};document.addEventListener('keydown',el._k);
+  document.body.appendChild(el);webEl=el;
+  history.pushState({w:1},'');
+  requestAnimationFrame(()=>el.classList.add('on'));
+  el._t=setTimeout(()=>el.classList.add('hint'),3500);
+}
+addEventListener('popstate',()=>{if(webEl)closeWeb(true)});
+
 // ---- command bar
 const ctx={show,toast,esc,store};
 let sl=[],si=0;const sg=$('sug');
@@ -173,6 +210,7 @@ addEventListener('keydown',e=>{
  {name:'repeat',description:'Cycle repeat: off, all, one',run:setRep},
  {name:'volume',aliases:['vol'],description:'Set volume — /volume 0-100',run:setVol},
  {name:'playlist',aliases:['pl'],description:'Playlists — /playlist [new|add|play] name',run:playlist},
+ {name:'w',aliases:['web','webapp'],description:'Open a site full screen — /w example.com',run:q=>openWeb(q)},
  {name:'upload',aliases:['add'],description:'Upload music, video or a movie — /upload [music|video|movie]',run:q=>uploadView(['music','video','movie'].find(k=>k===q.toLowerCase()))},
  {name:'tools',description:'List tools',run:()=>help(1)},
  {name:'help',aliases:['?'],description:'List commands',run:()=>help()},
