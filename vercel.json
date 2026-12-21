@@ -1,3 +1,3 @@
 {"outputDirectory":"public","headers":[{"source":"/(.*)","headers":[
-{"key":"Content-Security-Policy","value":"default-src 'self'; img-src * data:; media-src *; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.cloudinary.com; frame-ancestors 'none'; base-uri 'none'"},
+{"key":"Content-Security-Policy","value":"default-src 'self'; img-src * data:; media-src *; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.cloudinary.com; frame-src https:; frame-ancestors 'none'; base-uri 'none'"},
 {"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Referrer-Policy","value":"no-referrer"}]}]}

@@ -37,7 +37,7 @@ Limits and formats: Cloudinary's free plan caps video file size (about 100 MB pe
 Edit `library.json` only (`music`, `video`, `movie`): `{"id":"unique","title":"…","artist":"…","cover":"https://…","duration":215,"src":"direct URL or OneDrive link"}`. `src` can be a direct URL, a OneDrive link or `cloudinary:public_id.ext`. Only `id`, `title`, `src` are required. Source URLs stay on the server; the browser gets only the id.
 
 ## Commands
-`/music /video /movie [search]`, `/upload [music|video|movie]`, `/play [name]`, `/pause /stop /next /previous /shuffle /repeat /volume n`, `/playlist [new|add|play] name`, `/tools`, `/help`. Tab completes, arrows choose. Playlists and video resume positions are stored in this browser's localStorage.
+`/music /video /movie [search]`, `/upload [music|video|movie]`, `/w <site>` (open a site full screen; × or Esc closes), `/play [name]`, `/pause /stop /next /previous /shuffle /repeat /volume n`, `/playlist [new|add|play] name`, `/tools`, `/help`. Tab completes, arrows choose. Playlists and video resume positions are stored in this browser's localStorage.
 Video keys: space/k, ←/→ 5s, j/l 10s, ↑/↓ volume, f fullscreen, m mute, `<` `>` speed, Esc close.
 
 **Add a tool:** create `public/js/tools/yours.js` exporting `{name, aliases, description, run(args, ctx)}`, import it in `tools/index.js`. It is then `/yours`, with suggestions and `/help` entry. Input is never evaluated; only registered commands run.
@@ -53,6 +53,12 @@ Video keys: space/k, ←/→ 5s, j/l 10s, ↑/↓ volume, f fullscreen, m mute, 
 - Microsoft sees your IP, browser and which file is fetched (it is their file host). Vercel sees every API call. Your network, and any managed-device or organisation tooling, can still see the domains and traffic volume. Nothing here hides or evades monitoring, and Cloudinary does not change that: your network still sees traffic to `res.cloudinary.com`.
 - The page loads no third-party scripts, fonts or analytics. Cover images are fetched from whatever host you list.
 - Anyone who can open the player can see the redirect target in their network tab. The password gate is what keeps strangers out; there is no rate limiting on it, so choose a long passphrase (Vercel Firewall can add limits). Preview deployments may additionally sit behind Vercel's Deployment Protection.
+
+## `/w` (embedded site view)
+`/w youtube.com` opens that site full screen inside the page, in a sandboxed `<iframe>`, with a close button top-right (also Esc, or the back gesture/button). It's a thin, styled frame around an ordinary browser-loaded page — not a separate browser engine — so:
+- **What it does and doesn't do with data:** this app never sees the embedded page's traffic, cookies, or content — the browser loads the site directly, the same as any other iframe. The app stores no browsing history, no visited URLs, and sends none of it to any analytics; the only client-side storage anywhere in the app is `localStorage` for volume, playlists, and video resume position, none of which touches `/w`.
+- **What it cannot do:** it does not hide activity from the operating system, the browser, the local network, or any monitoring installed on the device — DNS, firewall/proxy logs, and endpoint tools see this traffic exactly as they would for a normal tab, because it *is* a normal tab's network request. Treat a rented or managed PC as a PC its owner can see; nothing here changes that, and no configuration of this app can.
+- **Sites that block embedding:** some sites (YouTube among them, depending on the page) send `X-Frame-Options`/CSP headers that refuse to render inside anyone else's page. A cross-origin iframe can't detect *why* it's blank, so after a few seconds `/w` shows a small "Open in new tab" hint rather than leaving a dead screen.
 
 ## Test status
 Verified here: syntax of all files; command parsing, aliases, autocomplete, unknown commands and the calculator; the stream/library/login handlers against a **mocked** Microsoft Graph (request shape, token caching, redirects, error mapping, password cookie, no source URLs in the catalog).
